@@ -42,9 +42,22 @@ test("big resizes are moderate, subtle ones cosmetic", () => {
   );
 });
 
+test("shrink severity uses the before dimensions", () => {
+  assert.equal(
+    severityOfRegion({ changeType: "size-change", w: 88, h: 100, rectDelta: { dx: 0, dy: 0, dw: -12, dh: 0 } }),
+    "cosmetic", // 12/100 = 12%
+  );
+});
+
 test("color and style changes default to cosmetic", () => {
   assert.equal(severityOfRegion({ ...base, changeType: "color-change" }), "cosmetic");
   assert.equal(severityOfRegion({ ...base, changeType: "style-change" }), "cosmetic");
+});
+
+test("attribute-derived text changes without values.text are moderate (copy rule)", () => {
+  // describe.ts types placeholder/title/alt/aria-label changes as text-change
+  // without values.text — the intended rule is copy = moderate.
+  assert.equal(severityOfRegion({ ...base, changeType: "text-change" }), "moderate");
 });
 
 test("pairSeverity takes the max; empty is undefined", () => {

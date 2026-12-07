@@ -13,9 +13,9 @@ import { describeRegions } from "../describe/describe.js";
 import { classifyDetectedRegions, MAX_REGIONS_TO_CLASSIFY } from "../eval/baselines.js";
 import { pairSeverity, severityOfRegion, type Severity } from "./severity.js";
 import { assessRegionA11y, type A11yNote } from "./a11y.js";
-import { attachToMedia, mediaHintText } from "../detect/media-attach.js";
+import { attachToMedia, mediaContextText, mediaHintText } from "../detect/media-attach.js";
 import type { CandidateRegion } from "../detect/regions.js";
-import type { DomNode } from "../detect/dom-diff.js";
+import type { DomNode, FieldChange } from "../detect/dom-diff.js";
 import type { ChangeKind } from "../classify/vlm-classify.js";
 import type { Provider } from "../provider/types.js";
 import type { CacheStore } from "../cache/store.js";
@@ -40,8 +40,8 @@ export interface DiffOptions {
 export interface RegionEvidence {
   /** computed properties the DOM diff saw change, e.g. ["backgroundColor"] */
   domChangedFields?: string[];
-  /** before/after values per changed property */
-  domValues?: Record<string, { before: string; after: string }>;
+  /** before/after values per changed property, including attribute presence when available */
+  domValues?: Record<string, FieldChange>;
   /** for escalated regions: why no deterministic description was possible */
   escalationReason?: string;
 }
@@ -102,6 +102,10 @@ export async function diffPair(
   domAfterJson?: string,
   options: DiffOptions = {},
 ): Promise<DiffVerdict> {
+  if (options.maxRegions !== undefined && (!Number.isInteger(options.maxRegions) || options.maxRegions < 1)) {
+    throw new Error("maxRegions must be a positive integer");
+  }
+
   const detection = detect(
     domBeforeJson ?? "[]",
     domAfterJson ?? "[]",
@@ -193,28 +197,22 @@ export async function diffPair(
       ...hosts.map((h) => ({
         x: h.rect.x, y: h.rect.y, w: h.rect.w, h: h.rect.h,
         source: "pixel" as const,
-        // carry the media context as the region's hint text
+        // prompt carries the sanitized hint; the report carries the fuller text
         domChangedFields: undefined,
         domId: h.id,
+        contextHint: mediaHintText(h),
+        contextReport: mediaContextText(h),
       })),
       ...orphans.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h, source: "pixel" as const })),
     ];
-    // media hint text per region, keyed by rect identity for the classify step
-    const mediaHints = new Map<string, string>();
-    for (const h of hosts) {
-      mediaHints.set(`${h.rect.x},${h.rect.y},${h.rect.w},${h.rect.h}`, mediaHintText(h));
-    }
 
     if (options.provider) {
       const classifications = await classifyDetectedRegions(
         options.provider, options.cache, beforePng, afterPng, attachedRegions, true, maxRegions,
       );
       for (const c of classifications) {
-        const key = `${c.region.x},${c.region.y},${c.region.w},${c.region.h}`;
-        const mediaHint = mediaHints.get(key);
-        const srcRegion = attachedRegions.find(
-          (r) => r.x === c.region.x && r.y === c.region.y && r.w === c.region.w && r.h === c.region.h,
-        );
+        const srcRegion = c.sourceRegion;
+        const mediaHint = srcRegion?.contextReport ?? srcRegion?.contextHint;
         verdicts.push({
           x: c.region.x, y: c.region.y, w: c.region.w, h: c.region.h,
           source: c.source,
@@ -225,7 +223,13 @@ export async function diffPair(
           confidence: c.confidence,
           rootCause: true, // pixel-only repaints are their own root cause
           domId: srcRegion?.domId,
-          severity: severityOfRegion({ changeType: c.changeType, w: c.region.w, h: c.region.h }),
+          severity: severityOfRegion({
+            changeType: c.changeType,
+            w: c.region.w,
+            h: c.region.h,
+            rectDelta: srcRegion?.rectDelta,
+            values: srcRegion?.domValues,
+          }),
           evidence: {
             domChangedFields: srcRegion?.domChangedFields,
             escalationReason: mediaHint ?? "pixel-only region: no DOM signal",
@@ -238,8 +242,7 @@ export async function diffPair(
     } else {
       pendingEscalations = attachedRegions.length;
       for (const region of attachedRegions) {
-        const key = `${region.x},${region.y},${region.w},${region.h}`;
-        const mediaHint = mediaHints.get(key);
+        const mediaHint = region.contextReport ?? region.contextHint;
         verdicts.push({
           x: region.x, y: region.y, w: region.w, h: region.h,
           source: region.source,

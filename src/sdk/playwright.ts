@@ -41,9 +41,9 @@ export type BaselineVerdict = DiffVerdict & { baselineMissing?: boolean };
 
 /**
  * Diff the page's current state against the stored golden baseline.
- * `baselineMissing: true` when no golden exists for that page — run
+ * `baselineMissing: true` when no golden exists for that page (`ENOENT`) — run
  * `vlm-diff baseline` (or `vlm-diff init <url> && vlm-diff baseline --yes`)
- * to seed it.
+ * to seed it. Other baseline read failures reject.
  */
 export async function checkAgainstBaseline(
   page: Page,
@@ -56,7 +56,8 @@ export async function checkAgainstBaseline(
   try {
     basePng = await readFile(projectFile(root, "baseline", `${name}.png`));
     baseDom = await readFile(projectFile(root, "baseline", `${name}.dom.json`), "utf8");
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     return {
       changed: false,
       visualOnly: false,

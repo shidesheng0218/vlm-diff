@@ -169,8 +169,9 @@ function describeOne(region: CandidateRegion, rootCausePresent: boolean): Region
       const v = values[f];
       if (!v) continue;
       const cut = (s: string) => (s.length > 60 ? s.slice(0, 57) + "…" : s);
-      const removedOnly = v.after === "" && v.before !== "";
-      const addedOnly = v.before === "" && v.after !== "";
+      const removedOnly = v.afterPresent === false || (v.after === "" && v.before !== "");
+      const addedOnly = v.beforePresent === false || (v.before === "" && v.after !== "");
+      const afterDisabled = v.afterPresent ?? (v.after !== "");
       if (name === "src") parts.push(removedOnly ? "image source removed" : `image source changed from "${cut(v.before)}" to "${cut(v.after)}"`);
       else if (name === "href") parts.push(removedOnly ? "link target removed" : `link target changed from "${cut(v.before)}" to "${cut(v.after)}"`);
       else if (name === "alt") parts.push(removedOnly ? "alt text removed" : addedOnly ? `alt text added ("${cut(v.after)}")` : `alt text changed from "${cut(v.before)}" to "${cut(v.after)}"`);
@@ -179,7 +180,7 @@ function describeOne(region: CandidateRegion, rootCausePresent: boolean): Region
       else if (name === "role") parts.push(removedOnly ? "role attribute removed" : `role changed from "${cut(v.before)}" to "${cut(v.after)}"`);
       else if (name === "aria-label") parts.push(removedOnly ? "aria-label removed" : addedOnly ? `aria-label added ("${cut(v.after)}")` : `aria-label changed from "${cut(v.before)}" to "${cut(v.after)}"`);
       else if (name === "aria-hidden") parts.push(`aria-hidden toggled from "${v.before}" to "${v.after}"`);
-      else if (name === "disabled") parts.push(v.after !== "" ? "element became disabled" : "element became enabled");
+      else if (name === "disabled") parts.push(afterDisabled ? "element became disabled" : "element became enabled");
       else parts.push(`attribute ${name} changed from "${cut(v.before)}" to "${cut(v.after)}"`);
     }
     if (parts.length > 0) {

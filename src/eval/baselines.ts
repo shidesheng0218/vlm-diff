@@ -25,6 +25,9 @@ export type { PairRecord };
 export interface RegionClassification {
   region: { x: number; y: number; w: number; h: number };
   source: CandidateRegion["source"];
+  /** the exact candidate region this classification came from — consumers must
+   *  not re-derive it by rect equality (two regions may share a rect) */
+  sourceRegion?: CandidateRegion;
   changeType: ChangeKind;
   description: string;
   confidence: number;
@@ -152,13 +155,16 @@ export async function classifyDetectedRegions(
 ): Promise<RegionClassification[]> {
   const sorted = [...regions].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, maxRegions);
   return mapWithConcurrency(sorted, classifyConcurrency(), async (region) => {
+    const hasDomFields = Boolean(region.domChangedFields && region.domChangedFields.length > 0);
+    const hasContext = Boolean(region.contextHint?.trim());
     const hint: DomHint | undefined =
-      useDomHint && region.domChangedFields && region.domChangedFields.length > 0
+      useDomHint && (hasDomFields || hasContext)
         ? {
-            fields: region.domChangedFields,
+            fields: region.domChangedFields ?? [],
             id: region.domId,
             ...(region.rectDelta ? { rectDelta: region.rectDelta } : {}),
             ...(region.counterpartRect ? { counterpartRect: region.counterpartRect } : {}),
+            ...(region.contextHint ? { context: region.contextHint } : {}),
           }
         : undefined;
     const c: Classification & { cached?: boolean } = cache
@@ -167,6 +173,7 @@ export async function classifyDetectedRegions(
     return {
       region: { x: region.x, y: region.y, w: region.w, h: region.h },
       source: region.source,
+      sourceRegion: region,
       changeType: c.changeType,
       description: c.description,
       confidence: c.confidence,

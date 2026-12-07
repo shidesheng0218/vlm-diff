@@ -96,9 +96,9 @@ async function main() {
         "Diff two UI screenshots with deterministic-first visual regression analysis. " +
         "Regions explained by DOM snapshots are described at zero VLM cost; pixel-only " +
         "deltas (canvas repaints, image swaps) escalate to a VLM when an API key is configured. " +
-        "Returns a text summary, the structured verdict (change type, severity, per-region " +
-        "descriptions with DOM evidence), and the after frame annotated with numbered " +
-        "severity-colored region boxes.",
+        "Returns a text summary and the structured verdict (change type, severity, per-region " +
+        "descriptions with DOM evidence). By default it also returns the full before and " +
+        "annotated after frames to the MCP host; set include_images=false for text-only responses.",
       inputSchema: {
         before: z.string().describe("absolute path to the before PNG"),
         after: z.string().describe("absolute path to the after PNG"),
@@ -106,7 +106,7 @@ async function main() {
         dom_after: z.string().optional().describe("absolute path to the after DOM snapshot JSON (from snapshot_url)"),
         provider: z.enum(Object.keys(PRESETS) as [string, ...string[]]).optional().describe("VLM provider override"),
         model: z.string().optional().describe("model id override"),
-        include_images: z.boolean().optional().describe("return annotated frames as image blocks (default true)"),
+        include_images: z.boolean().optional().describe("return full before/annotated after frames to the MCP host (default true; false = text only)"),
       },
       outputSchema: verdictOutputShape,
     },
@@ -146,7 +146,7 @@ async function main() {
       description:
         "Capture a DOM snapshot (JSON) and a screenshot (PNG) of a URL with headless Chromium. " +
         "Capture before and after a change, then pass both to diff_screenshots. " +
-        "Returns the file paths to use for diffing plus the screenshot itself.",
+        "Returns local file paths plus the full screenshot as an MCP image block exposed to the host.",
       inputSchema: {
         url: z.string().describe("http(s):// URL or a local file path to render"),
         width: z.number().optional().describe("viewport width (default 960)"),
