@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
+      # settlePage tests launch real headless Chromium (v0.10)
+      - run: npx playwright install chromium
       - run: npm test
 
   # Zero-cost regression gate: regenerate the dataset (Playwright, no API
