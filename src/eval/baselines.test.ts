@@ -102,6 +102,26 @@ test("classifyDetectedRegions: useDomHint=false drops hints even when fields exi
   assert.doesNotMatch(provider.systems[0], /ground truth/);
 });
 
+test("classifyDetectedRegions: results carry the source region by identity, not rect equality", async () => {
+  const provider = scriptedProvider([okTurn("color-change"), okTurn("text-change")]);
+  const before = solidPng(100, 100, [255, 255, 255]);
+  const after = solidPng(100, 100, [200, 200, 200]);
+  // Two distinct regions with identical rects but different evidence — the
+  // consumer must be able to tell which source produced which result.
+  const regions = [
+    region(10, 10, 20, 20, { domChangedFields: ["color"], domId: "a" }),
+    region(10, 10, 20, 20, { contextHint: "canvas host", domId: "b", source: "pixel" }),
+  ];
+
+  const results = await classifyDetectedRegions(provider, undefined, before, after, regions, true);
+
+  assert.equal(results.length, 2);
+  assert.ok(results.every((r) => r.sourceRegion), "results carry their source region");
+  assert.equal(results[0].sourceRegion!.domId, "a");
+  assert.equal(results[1].sourceRegion!.domId, "b");
+  assert.equal(results[1].sourceRegion!.contextHint, "canvas host");
+});
+
 test("classifyDetectedRegions: cache hits zero out usage on the second run", async () => {
   const provider = scriptedProvider([okTurn("color-change"), okTurn("text-change")]);
   const cache = new MemoryCacheStore();

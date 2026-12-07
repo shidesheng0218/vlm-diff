@@ -60,6 +60,10 @@ export interface CandidateRegion {
   rectDelta?: RectDelta;
   /** for removed elements: the after-frame rect of the element that now occupies the vacated area */
   counterpartRect?: { x: number; y: number; w: number; h: number };
+  /** non-DOM context (for example, an attached media host) for the classifier prompt */
+  contextHint?: string;
+  /** fuller context for the report (fragment counts and other non-prompt detail) */
+  contextReport?: string;
 }
 
 export interface DetectionResult {

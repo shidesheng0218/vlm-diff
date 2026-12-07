@@ -323,10 +323,11 @@ import { capturePage, checkAgainstBaseline } from "vlm-diff/playwright";
 const before = await capturePage(page);           // screenshot + DOM snapshot in one call
 // …apply your change…
 const verdict = await checkAgainstBaseline(page, "home");  // diff vs the golden baseline
+if (verdict.baselineMissing) throw new Error("No golden baseline for home — run `vlm-diff baseline` first.");
 if (verdict.changed) console.log(verdict.severity, verdict.summary);
 ```
 
-`checkAgainstBaseline` returns the full `DiffVerdict` (changeType, severity, evidence, a11y impact) and `baselineMissing: true` when no golden exists yet (seed it with `vlm-diff baseline`).
+`checkAgainstBaseline` returns the full `DiffVerdict` (changeType, severity, evidence, a11y impact). It returns `baselineMissing: true` only when the golden files do not exist (`ENOENT`; seed them with `vlm-diff baseline`); other baseline read failures reject rather than producing a false-clean verdict.
 
 ### MCP server (agents verify their own UI edits)
 
@@ -356,7 +357,7 @@ Six tools over stdio:
     # provider: dashscope    # optional — only needed for pixel-only escalation
 ```
 
-The composite action installs, builds, runs `vlm-diff check --json --report`, uploads annotated per-page HTML reports as an artifact, and comments a severity table on the PR. Same exit-code contract as the CLI: errors always fail, changes fail per `fail-on`, "needs a VLM key" warns without failing. Verified live on a real PR (comment + artifact + correct gate).
+The composite action installs, builds, runs `vlm-diff check --json --report`, uploads annotated per-page HTML reports as an artifact, and comments a severity table on the PR. Same exit-code contract as the CLI: errors always fail, changes fail per `fail-on`, "needs a VLM key" warns without failing. A missing `.vlm-diff/baseline/` is an error (exit `2`) and fails the action rather than passing silently. Verified live on a real PR (comment + artifact + correct gate).
 
 ### Demos & evaluation workflow (for contributors)
 
@@ -365,7 +366,7 @@ npm run demo:quick      # real algorithm on synthetic in-memory inputs (no keys)
 npm run demo:generate   # render 3 demo pairs with Playwright
 npm run demo:detect     # deterministic detection on them
 npm run dataset:gen     # regenerate the 193-pair dataset
-npm test                # 310 unit tests, zero API calls
+npm test                # 324 unit tests, zero API calls
 npm run eval:mvp        # four-arm live eval on the 51-pair subset (needs a key)
 npm run stats:report    # CIs + McNemar + bootstrap over any report
 npm run compare:models  # cross-model table from all reports
@@ -384,7 +385,7 @@ Every provider is wrapped in an instrumented layer:
 - **Timeouts + retry** — 120s per call, inside the retry layer, so a hang is a retryable failure, not a stalled run.
 - **Cache** — content-hash over crop pixels + prompt + model identity (switching models can never return another model's verdict).
 
-**Data handling & privacy.** Only cropped before/after *regions* (never full pages) plus a short DOM-field hint leave your machine, sent to the model API you configured. Keys, full screenshots, DOM snapshots, and baselines never leave it. State lives in `.vlm-diff/` and `.cache/` (both gitignored); there is no telemetry, no accounts, no server of ours.
+**Data handling & privacy.** For direct CLI/SDK VLM escalation, only cropped before/after *regions* plus a short DOM-field hint are sent to the model API you configure. Full screenshots, DOM snapshots, baselines, and `.env` contents are not included in those provider requests; API keys are used only for provider authentication. **MCP is a separate data path:** `diff_screenshots` returns the full before and annotated after frames by default, and `snapshot_url` returns a full screenshot to the MCP host. A cloud-hosted agent may forward those images to its model service. Use `include_images:false` for text-only diff responses (`snapshot_url` always returns its screenshot). Local state lives in `.vlm-diff/` and `.cache/` (both gitignored); there is no telemetry, no accounts, no server of ours.
 
 ---
 

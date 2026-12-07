@@ -65,7 +65,9 @@ export function assessRegionA11y(
 
   // element became disabled — keyboard/screen-reader users lose the control.
   const disabled = values["attr:disabled"];
-  if (disabled && disabled.after !== "" && disabled.before === "") {
+  const beforeDisabled = disabled?.beforePresent ?? (disabled?.before !== "");
+  const afterDisabled = disabled?.afterPresent ?? (disabled?.after !== "");
+  if (disabled && !beforeDisabled && afterDisabled) {
     return { kind: "disabled-added", detail: "element became disabled (keyboard + screen-reader users lose it)" };
   }
 

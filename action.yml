@@ -69,9 +69,10 @@ runs:
         VLM_DIFF_BUDGET_USD: ${{ inputs.budget-usd }}
       run: |
         if [ ! -d .vlm-diff/baseline ]; then
-          echo "::warning::No .vlm-diff/baseline found. Run 'vlm-diff init <url>' + 'vlm-diff baseline --yes' and commit the golden state."
-          echo "exit_code=0" >> "$GITHUB_OUTPUT"
-          echo "fail=0" >> "$GITHUB_OUTPUT"
+          echo "::error::No .vlm-diff/baseline found. Run 'vlm-diff init <url>' + 'vlm-diff baseline --yes' and commit the golden state."
+          printf '%s\n' '{"exitCode":2,"pages":[],"error":"no .vlm-diff/baseline found — commit the golden baseline (vlm-diff init + baseline --yes)"}' > /tmp/vlm-diff-check.json
+          echo "exit_code=2" >> "$GITHUB_OUTPUT"
+          echo "fail=1" >> "$GITHUB_OUTPUT"
           exit 0
         fi
 
@@ -124,6 +125,15 @@ runs:
         script: |
           const fs = require("fs");
           const result = JSON.parse(fs.readFileSync("/tmp/vlm-diff-check.json", "utf8"));
+          if (result.error) {
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### 👁 VLM-Diff visual check\n\n⛔ ${result.error}`,
+            });
+            return;
+          }
           const icon = { breaking: "⛔", moderate: "🟡", cosmetic: "🔵" };
           const rows = result.pages.map((p) => {
             if (p.error) return `| ${p.name} | — | — | error: ${p.error} |`;

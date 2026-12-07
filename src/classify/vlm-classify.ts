@@ -86,6 +86,8 @@ export interface DomHint {
   rectDelta?: { dx: number; dy: number; dw: number; dh: number };
   /** for element-remove regions: the rect the element occupied in the before frame (crop is the replacement's rect) */
   counterpartRect?: { x: number; y: number; w: number; h: number };
+  /** extra structural context when no DOM property changed, such as an attached media host */
+  context?: string;
 }
 
 function px(n: number): string {
@@ -130,10 +132,11 @@ function hintSentence(hint: DomHint): string {
 }
 
 export function buildSystemPrompt(hint?: DomHint): string {
-  if (!hint || hint.fields.length === 0) return SYSTEM_PROMPT;
-  return `${SYSTEM_PROMPT}
-
-${hintSentence(hint)}`;
+  const sections = [SYSTEM_PROMPT];
+  const context = hint?.context?.trim();
+  if (context) sections.push(context);
+  if (hint && hint.fields.length > 0) sections.push(hintSentence(hint));
+  return sections.join("\n\n");
 }
 
 export async function classifyRegion(

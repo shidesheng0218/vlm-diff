@@ -68,6 +68,9 @@ export interface DomChange {
 export interface FieldChange {
   before: string;
   after: string;
+  /** attribute key presence, needed to distinguish absent from present-empty */
+  beforePresent?: boolean;
+  afterPresent?: boolean;
 }
 
 export function parseSnapshot(json: string): DomNode[] {
@@ -124,12 +127,14 @@ function compareNodes(b: DomNode, a: DomNode): { changedFields: string[]; values
   const bAttrs = b.attrs ?? {};
   const aAttrs = a.attrs ?? {};
   for (const name of new Set([...Object.keys(bAttrs), ...Object.keys(aAttrs)])) {
+    const beforePresent = Object.hasOwn(bAttrs, name);
+    const afterPresent = Object.hasOwn(aAttrs, name);
     const bv = bAttrs[name] ?? "";
     const av = aAttrs[name] ?? "";
-    if (bv !== av) {
+    if (beforePresent !== afterPresent || bv !== av) {
       const field = `attr:${name}`;
       changedFields.push(field);
-      values[field] = { before: bv, after: av };
+      values[field] = { before: bv, after: av, beforePresent, afterPresent };
     }
   }
   // a11y context: a color change needs the *effective* background even when

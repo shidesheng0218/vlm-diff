@@ -35,20 +35,25 @@ export function severityOfRegion(input: SeverityInput): Severity {
   if (changeType === "element-remove" || changeType === "element-add") return "breaking";
 
   // Data-bearing text changes (prices, counts, percentages) are breaking —
-  // a wrong number is a wrong answer, not a cosmetic tweak.
-  if (changeType === "text-change" && values?.text) {
+  // a wrong number is a wrong answer, not a cosmetic tweak. Without structured
+  // values (for example, a VLM-only result), keep copy-level moderate severity
+  // rather than guessing that the text was numeric or merely cosmetic.
+  if (changeType === "text-change") {
+    if (!values?.text) return "moderate";
     const { before, after } = values.text;
     if (NUMERIC_RE.test(before.trim()) || NUMERIC_RE.test(after.trim())) return "breaking";
     return "moderate";
   }
 
-  if (changeType === "spatial-shift" && rectDelta) {
+  if (changeType === "spatial-shift") {
+    if (!rectDelta) return "moderate";
     return Math.abs(rectDelta.dx) + Math.abs(rectDelta.dy) >= LARGE_SHIFT_PX ? "moderate" : "cosmetic";
   }
 
-  if (changeType === "size-change" && rectDelta) {
-    const bw = Math.max(1, w - Math.abs(rectDelta.dw));
-    const bh = Math.max(1, h - Math.abs(rectDelta.dh));
+  if (changeType === "size-change") {
+    if (!rectDelta) return "moderate";
+    const bw = Math.max(1, w - rectDelta.dw);
+    const bh = Math.max(1, h - rectDelta.dh);
     const rel = Math.max(Math.abs(rectDelta.dw) / bw, Math.abs(rectDelta.dh) / bh);
     return rel >= LARGE_RESIZE_FRACTION ? "moderate" : "cosmetic";
   }

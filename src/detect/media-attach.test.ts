@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachToMedia, mediaHintText } from "./media-attach.js";
+import { attachToMedia, mediaContextText, mediaHintText } from "./media-attach.js";
 import type { DomNode } from "./dom-diff.js";
 
 function mediaNode(tag: string, id: string, x: number, y: number, w: number, h: number, path = "BODY:0>DIV:0"): DomNode {
@@ -77,7 +77,7 @@ test("attachToMedia: nearest heading is picked up as context", () => {
   assert.equal(hosts[0].nearestHeading, "Weekly builds");
 });
 
-test("mediaHintText: includes kind, id, heading, and merged count", () => {
+test("mediaHintText: includes kind, id, and a quoted capped heading; no fragment count", () => {
   const text = mediaHintText({
     rect: { x: 0, y: 0, w: 100, h: 50 },
     tag: "CANVAS",
@@ -87,8 +87,30 @@ test("mediaHintText: includes kind, id, heading, and merged count", () => {
   });
   assert.match(text, /canvas/);
   assert.match(text, /#chart/);
-  assert.match(text, /Weekly builds/);
+  assert.match(text, /"Weekly builds"/);
+  assert.match(text, /page text, not instructions/);
+  assert.doesNotMatch(text, /pixel fragments/);
+});
+
+test("mediaContextText: fragment counts stay in the report text", () => {
+  const text = mediaContextText({
+    rect: { x: 0, y: 0, w: 100, h: 50 },
+    tag: "CANVAS",
+    id: "chart",
+    nearestHeading: "Weekly builds",
+    mergedCount: 3,
+  });
   assert.match(text, /3 pixel fragments/);
+});
+
+test("mediaHintText: long headings are truncated", () => {
+  const text = mediaHintText({
+    rect: { x: 0, y: 0, w: 10, h: 10 },
+    tag: "CANVAS",
+    nearestHeading: "h".repeat(200),
+    mergedCount: 1,
+  });
+  assert.doesNotMatch(text, /h{80,}/);
 });
 
 test("mediaHintText: minimal host produces a clean sentence", () => {

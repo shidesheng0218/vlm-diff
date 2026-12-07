@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
+      # settlePage tests launch real headless Chromium (v0.10)
+      - run: npx playwright install chromium
       - run: npm test
 
   # Zero-cost regression gate: regenerate the dataset (Playwright, no API
@@ -87,3 +89,22 @@ jobs:
         with:
           post-comment: "false"
           fail-on: "any"
+      - name: Move golden baseline away for fail-closed smoke
+        run: mv .vlm-diff/baseline /tmp/vlm-diff-action-baseline && rm -rf .vlm-diff/reports
+      - name: Run vlm-diff action without a baseline
+        id: missing_baseline
+        continue-on-error: true
+        uses: ./
+        with:
+          post-comment: "false"
+          fail-on: "any"
+      - name: Assert missing baseline fails closed with valid JSON
+        env:
+          OUTCOME: ${{ steps.missing_baseline.outcome }}
+          EXIT_CODE: ${{ steps.missing_baseline.outputs.exit-code }}
+          FAILED: ${{ steps.missing_baseline.outputs.failed }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$EXIT_CODE" = "2"
+          test "$FAILED" = "1"
+          node -e 'const fs = require("fs"); const r = JSON.parse(fs.readFileSync("/tmp/vlm-diff-check.json", "utf8")); if (r.exitCode !== 2 || !Array.isArray(r.pages) || r.pages.length !== 0 || typeof r.error !== "string") process.exit(1);'
