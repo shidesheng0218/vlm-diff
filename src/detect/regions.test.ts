@@ -82,6 +82,21 @@ test("detect: rect changes carry position/size fields and the signed delta", () 
   assert.deepEqual(result.regions[0].rectDelta, { dx: 0, dy: 0, dw: 6, dh: 0 });
 });
 
+test("detect: exposed pixels from a transformed element stay with the DOM region", () => {
+  const before = [node({ rect: { x: 10, y: 10, w: 20, h: 15 }, style: { ...node().style, transform: "none" } })];
+  const after = [node({ rect: { x: 30, y: 10, w: 20, h: 15 }, style: { ...node().style, transform: "matrix(1, 0, 0, 1, 20, 0)" } })];
+  const beforePng = blockPng(80, 80, { x: 10, y: 10, w: 20, h: 15 }, [37, 99, 235]);
+  const afterPng = PNG.sync.read(blockPng(80, 80, { x: 30, y: 10, w: 20, h: 15 }, [37, 99, 235]));
+  // An independent repaint should still be routed as pixel-only.
+  const repaint = PNG.sync.read(solidPng(10, 10, [0, 0, 0]));
+  PNG.bitblt(repaint, afterPng, 0, 0, 10, 10, 60, 60);
+  const result = detect(JSON.stringify(before), JSON.stringify(after), beforePng, PNG.sync.write(afterPng));
+  const [dom, pixel] = result.regions;
+  assert.equal(result.regions.length, 2);
+  assert.equal(dom.source, "dom+pixel");
+  assert.deepEqual(dom.domChangedFields, ["position", "transform"]);
+  assert.deepEqual(pixel, { x: 60, y: 60, w: 10, h: 10, source: "pixel" });
+});
 function blockPng(width: number, height: number, block: { x: number; y: number; w: number; h: number }, rgb: [number, number, number]): Buffer {
   const png = new PNG({ width, height });
   for (let y = 0; y < height; y++) {

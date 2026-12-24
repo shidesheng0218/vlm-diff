@@ -198,6 +198,55 @@ function describeOne(region: CandidateRegion, rootCausePresent: boolean): Region
     }
   }
 
+  // ── semantic attributes (captured separately from legacy attrs) ──
+  const semanticFields = fields.filter((f) => f.startsWith("a11y:"));
+  if (semanticFields.length > 0) {
+    const parts: string[] = [];
+    const cut = (s: string) => (s.length > 60 ? s.slice(0, 57) + "…" : s);
+    for (const f of semanticFields) {
+      const name = f.slice(5);
+      const v = values[f];
+      if (!v) continue;
+      const removed = v.afterPresent === false || (v.after === "" && v.before !== "");
+      const added = v.beforePresent === false || (v.before === "" && v.after !== "");
+      parts.push(removed
+        ? `${name} removed`
+        : added
+          ? `${name} set to "${cut(v.after)}"`
+          : `${name} changed from "${cut(v.before)}" to "${cut(v.after)}"`);
+    }
+    if (parts.length > 0) {
+      return {
+        route: "deterministic",
+        rootCause,
+        changeType: "other",
+        description: `Element${label} accessibility state ${parts.join("; ")}`,
+        confidence: 1,
+      };
+    }
+  }
+
+  // ── structural identity ──
+  const structuralFields = fields.filter((f) => f === "tag" || f === "id" || f === "className");
+  if (structuralFields.length > 0) {
+    const parts = structuralFields.map((f) => {
+      const v = values[f];
+      if (!v) return f;
+      return f === "tag"
+        ? `element type changed from ${v.before.toLowerCase()} to ${v.after.toLowerCase()}`
+        : f === "id"
+          ? `id changed from "${v.before}" to "${v.after}"`
+          : `CSS class changed from "${v.before || "(none)"}" to "${v.after || "(none)"}"`;
+    });
+    return {
+      route: "deterministic",
+      rootCause,
+      changeType: "style-change",
+      description: `Element${label} ${parts.join("; ")}`,
+      confidence: 1,
+    };
+  }
+
   // ── colors ──
   const colorParts: string[] = [];
   if (fields.includes("backgroundColor") && values.backgroundColor) {
@@ -241,6 +290,16 @@ function describeOne(region: CandidateRegion, rootCausePresent: boolean): Region
   }
   if (fields.includes("opacity") && values.opacity) {
     styleParts.push(`opacity changed from ${values.opacity.before} to ${values.opacity.after}`);
+  }
+  const verboseStyleNames: Record<string, string> = {
+    transform: "transform", filter: "filter", backdropFilter: "backdrop filter",
+    mixBlendMode: "blend mode", textDecorationLine: "text decoration", letterSpacing: "letter spacing",
+    lineHeight: "line height", whiteSpace: "white-space", objectFit: "object fit",
+    objectPosition: "object position", zIndex: "z-index", outline: "outline", clipPath: "clip path",
+  };
+  for (const [field, name] of Object.entries(verboseStyleNames)) {
+    const v = values[field];
+    if (fields.includes(field) && v) styleParts.push(`${name} changed from ${v.before} to ${v.after}`);
   }
   if (styleParts.length > 0) {
     return {

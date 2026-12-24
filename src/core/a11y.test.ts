@@ -53,6 +53,27 @@ test("assessRegionA11y: no a11y signal on ordinary changes", () => {
 
 // ── diff-side a11y regression (v0.10) ──
 
+test("assessRegionA11y: aria-expanded collapse from semantic snapshot fires", () => {
+  const note = assessRegionA11y(["a11y:aria-expanded"], {
+    "a11y:aria-expanded": { before: "true", after: "false", beforePresent: true, afterPresent: true },
+  });
+  assert.equal(note?.kind, "aria-expanded-collapsed");
+});
+
+test("assessRegionA11y: aria-invalid becoming true fires", () => {
+  const note = assessRegionA11y(["a11y:aria-invalid"], {
+    "a11y:aria-invalid": { before: "false", after: "true", beforePresent: true, afterPresent: true },
+  });
+  assert.equal(note?.kind, "aria-invalid-on");
+});
+
+test("assessRegionA11y: aria-invalid removal does not fire", () => {
+  const note = assessRegionA11y(["a11y:aria-invalid"], {
+    "a11y:aria-invalid": { before: "true", after: "false", beforePresent: true, afterPresent: true },
+  });
+  assert.equal(note, undefined);
+});
+
 test("assessRegionA11y: aria-hidden turned on fires a note", () => {
   const note = assessRegionA11y(["attr:aria-hidden"], {
     "attr:aria-hidden": { before: "false", after: "true" },

@@ -24,6 +24,11 @@ const SNAPSHOT_EXPRESSION = `(() => {
   }
 
   const ATTR_WHITELIST = ["src", "href", "alt", "title", "role", "aria-label", "aria-hidden", "disabled", "placeholder"];
+  const A11Y_ATTRS = [
+    "aria-describedby", "aria-expanded", "aria-pressed", "aria-selected", "aria-controls",
+    "aria-current", "aria-live", "aria-required", "aria-invalid", "aria-valuenow", "aria-valuemin",
+    "aria-valuemax", "aria-haspopup", "aria-modal", "aria-roledescription", "contenteditable",
+  ];
   // captured for the label-linkage invariant; NOT added to ATTR_WHITELIST so it
   // never enters the DOM diff (a new diffed field would make every old baseline
   // report a phantom attribute change). Capture-only, like inputType.
@@ -40,6 +45,11 @@ const SNAPSHOT_EXPRESSION = `(() => {
     for (const name of ATTR_WHITELIST) {
       if (el.hasAttribute && el.hasAttribute(name)) attrs[name] = el.getAttribute(name) || "";
     }
+    const a11yAttrs = {};
+    for (const name of A11Y_ATTRS) {
+      if (el.hasAttribute && el.hasAttribute(name)) a11yAttrs[name] = el.getAttribute(name) || "";
+    }
+
     nodes.push({
       path: pathFor(el, root),
       tag: el.tagName,
@@ -70,6 +80,19 @@ const SNAPSHOT_EXPRESSION = `(() => {
         overflowX: cs.overflowX,
         overflowY: cs.overflowY,
         textOverflow: cs.textOverflow,
+        transform: cs.transform,
+        filter: cs.filter,
+        backdropFilter: cs.backdropFilter,
+        mixBlendMode: cs.mixBlendMode,
+        textDecorationLine: cs.textDecorationLine,
+        letterSpacing: cs.letterSpacing,
+        lineHeight: cs.lineHeight,
+        whiteSpace: cs.whiteSpace,
+        objectFit: cs.objectFit,
+        objectPosition: cs.objectPosition,
+        zIndex: cs.zIndex,
+        outline: cs.outline,
+        clipPath: cs.clipPath,
       },
       // box metrics for the zero-baseline layout invariants (src/core/invariants.ts).
       // Rects are border-box; scroll/client are content-box — the invariant
@@ -89,6 +112,7 @@ const SNAPSHOT_EXPRESSION = `(() => {
       labelFor: el.tagName === "LABEL" ? (el.getAttribute(LABEL_FOR) || undefined) : undefined,
       tabIndex: el.getAttribute && el.hasAttribute("tabindex") ? (el.getAttribute("tabindex") || "") : undefined,
       attrs,
+      a11yAttrs,
     });
   });
   return JSON.stringify(nodes);

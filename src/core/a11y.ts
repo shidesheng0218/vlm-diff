@@ -8,7 +8,7 @@ import { parseColor } from "../describe/color.js";
 import type { FieldChange } from "../detect/dom-diff.js";
 
 export interface A11yNote {
-  kind: "contrast" | "alt-removed" | "aria-label-removed" | "aria-hidden-on" | "disabled-added" | "label-lost" | "heading-demoted";
+  kind: "contrast" | "alt-removed" | "aria-label-removed" | "aria-hidden-on" | "disabled-added" | "label-lost" | "heading-demoted" | "aria-expanded-collapsed" | "aria-invalid-on";
   detail: string;
 }
 
@@ -46,29 +46,46 @@ export function assessRegionA11y(
   changedFields: string[],
   values: Record<string, FieldChange>,
 ): A11yNote | undefined {
+  const getField = (name: string): FieldChange | undefined => values[`attr:${name}`] ?? values[`a11y:${name}`];
+  const hasField = (name: string): boolean => changedFields.includes(`attr:${name}`) || changedFields.includes(`a11y:${name}`);
+
   // alt / aria-label removed entirely
-  const alt = values["attr:alt"];
+  const alt = getField("alt");
   if (alt && alt.before !== "" && alt.after === "") {
     return { kind: "alt-removed", detail: `alt text removed (was "${alt.before}")` };
   }
-  const aria = values["attr:aria-label"];
+  const aria = getField("aria-label");
   if (aria && aria.before !== "" && aria.after === "") {
     return { kind: "aria-label-removed", detail: `aria-label removed (was "${aria.before}")` };
   }
 
   // aria-hidden turned on — content just became invisible to screen readers.
   // This is the regression a pixel diff is blind to by construction.
-  const ariaHidden = values["attr:aria-hidden"];
+  const ariaHidden = getField("aria-hidden");
   if (ariaHidden && ariaHidden.after === "true" && ariaHidden.before !== "true") {
     return { kind: "aria-hidden-on", detail: "aria-hidden set to true — content is now hidden from screen readers" };
   }
 
   // element became disabled — keyboard/screen-reader users lose the control.
-  const disabled = values["attr:disabled"];
+  const disabled = getField("disabled");
   const beforeDisabled = disabled?.beforePresent ?? (disabled?.before !== "");
   const afterDisabled = disabled?.afterPresent ?? (disabled?.after !== "");
   if (disabled && !beforeDisabled && afterDisabled) {
     return { kind: "disabled-added", detail: "element became disabled (keyboard + screen-reader users lose it)" };
+  }
+
+  // semantic state is screen-reader-visible, so keep both directionality and
+  // attribute presence. A transition from explicit true to absent is also a
+  // collapse; adding explicit false from absence is not a regression.
+  const expanded = getField("aria-expanded");
+  const expandedWasTrue = expanded?.before === "true";
+  const expandedIsCollapsed = expanded?.after === "false" || expanded?.afterPresent === false;
+  if (expanded && expandedWasTrue && expandedIsCollapsed) {
+    return { kind: "aria-expanded-collapsed", detail: "aria-expanded changed from expanded to collapsed — expanded content may be hidden from assistive technology" };
+  }
+  const invalid = getField("aria-invalid");
+  if (invalid && invalid.after === "true" && invalid.before !== "true") {
+    return { kind: "aria-invalid-on", detail: "aria-invalid set to true — control now exposes an invalid state" };
   }
 
   // contrast: only when text color AND background both changed on both sides

@@ -245,6 +245,36 @@ test("describe: unexpected field combination degrades to VLM, not a crash", () =
   assert.ok(d.reason);
 });
 
+// ── deterministic descriptions for additive snapshot fields ──
+
+test("describe: semantic aria state changes are deterministic", () => {
+  const d = describeDeterministic(region({
+    domChangedFields: ["a11y:aria-expanded"],
+    domValues: { "a11y:aria-expanded": { before: "false", after: "true", beforePresent: true, afterPresent: true } },
+  }));
+  assert.equal(d?.route, "deterministic");
+  assert.match(d?.description ?? "", /aria-expanded changed from "false" to "true"/);
+});
+
+test("describe: structural identity changes are deterministic", () => {
+  const d = describeDeterministic(region({
+    domChangedFields: ["tag", "className"],
+    domValues: { tag: { before: "DIV", after: "BUTTON" }, className: { before: "", after: "primary" } },
+  }));
+  assert.equal(d?.route, "deterministic");
+  assert.match(d?.description ?? "", /element type changed from div to button/);
+  assert.match(d?.description ?? "", /CSS class changed from "\(none\)" to "primary"/);
+});
+
+test("describe: added visual style changes are deterministic", () => {
+  const d = describeDeterministic(region({
+    domChangedFields: ["outline"],
+    domValues: { outline: { before: "none", after: "2px solid red" } },
+  }));
+  assert.equal(d?.route, "deterministic");
+  assert.match(d?.description ?? "", /outline/);
+});
+
 // ── batch describer: root-cause attribution ──
 
 test("describeRegions: reflow follower gets layout-shift wording", () => {

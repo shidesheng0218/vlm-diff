@@ -17,6 +17,7 @@
     "judge:mvp": "npm run build && node dist/eval/judge-mvp.js",
     "replay:router": "tsx scripts/router-replay.ts",
     "replay:assert": "tsx scripts/router-replay.ts --assert-escalation-under=0.05",
+    "replay:specialized": "tsx scripts/specialized-replay.ts",
     "compare:models": "tsx scripts/compare-models.ts",
     "stats:report": "tsx scripts/stats-report.ts",
     "demo:quick": "tsx scripts/demo-quick.ts",

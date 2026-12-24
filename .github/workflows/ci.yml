@@ -37,6 +37,8 @@ jobs:
       # exists after dataset:gen
       - run: npm run docs:assert
       - run: npm run replay:assert
+      # End-to-end real-Chromium gate for computed-style and ARIA evidence.
+      - run: npm run replay:specialized
 
   # Entry-point smoke: the demo chain, the CLI, and the MCP server handshake
   # all work offline (no API keys). A changed-pair diff exits 1 by design, so

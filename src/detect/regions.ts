@@ -236,10 +236,20 @@ export function detect(
     };
   });
 
+  // A transform that moves/shrinks an element can expose part of its old
+  // footprint. Attribute components wholly inside that footprint to the
+  // transform too, without masking other pixels between or around the boxes.
+  const formerTransformRects = domChanges.flatMap(({ rect, rectDelta, changedFields }) => {
+    if (!rectDelta || !changedFields.includes("transform")) return [];
+    const { dx, dy, dw, dh } = rectDelta;
+    return [{ x: rect.x - dx, y: rect.y - dy, w: rect.w - dw, h: rect.h - dh }];
+  });
+
   // Pixel regions with no corresponding DOM change (e.g. canvas/non-DOM
   // repaint) are added as pixel-only candidates.
   for (const pr of pixelRegions) {
-    const alreadyCovered = domChanges.some((dc) => rectsOverlap(dc.rect, pr));
+    const alreadyCovered = domChanges.some((dc) => rectsOverlap(dc.rect, pr))
+      || formerTransformRects.some((rect) => containsRect(rect, pr));
     if (!alreadyCovered) {
       regions.push({ x: pr.x, y: pr.y, w: pr.w, h: pr.h, source: "pixel" });
     }

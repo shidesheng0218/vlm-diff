@@ -121,11 +121,44 @@ test("diffDom: rect-only change carries no values", () => {
   const a = [node({ rect: { x: 10, y: 10, w: 100, h: 20 } })];
   const b = [node({ rect: { x: 16, y: 10, w: 100, h: 20 } })];
   const changes = diffDom(a, b);
+  assert.deepEqual(changes[0].changedFields, ["position"]);
   assert.equal(changes[0].values, undefined);
 });
 
-// ── v0.3 fuzzy matching: reorder/insert robustness ──
+test("diffDom: newer visual style fields are compared with evidence", () => {
+  const style = { ...node().style, transform: "none", filter: "none", outline: "none" };
+  const afterStyle = { ...style, transform: "translateX(8px)", outline: "2px solid rgb(220,38,38)" };
+  const changes = diffDom([node({ style })], [node({ style: afterStyle })]);
+  assert.deepEqual(changes[0].changedFields, ["transform", "outline"]);
+  assert.deepEqual(changes[0].values?.transform, { before: "none", after: "translateX(8px)" });
+});
 
+test("diffDom: optional visual fields do not phantom-diff legacy snapshots", () => {
+  const legacy = node();
+  const current = node({ style: { ...node().style, transform: "none", filter: "none" } });
+  assert.deepEqual(diffDom([legacy], [current]), []);
+});
+
+test("diffDom: semantic aria state changes carry presence-aware evidence", () => {
+  const before = node({ a11yAttrs: { "aria-expanded": "false" } });
+  const after = node({ a11yAttrs: { "aria-expanded": "true", "aria-controls": "menu" } });
+  const changes = diffDom([before], [after]);
+  assert.deepEqual(changes[0].changedFields, ["a11y:aria-expanded", "a11y:aria-controls"]);
+  assert.deepEqual(changes[0].values?.["a11y:aria-controls"], {
+    before: "", after: "menu", beforePresent: false, afterPresent: true,
+  });
+});
+
+test("diffDom: tag and class changes are retained as structural evidence", () => {
+  const before = node({ tag: "DIV", className: "button" });
+  const after = node({ tag: "BUTTON", className: "button button--danger" });
+  const changes = diffDom([before], [after]);
+  assert.deepEqual(changes[0].changedFields, ["tag", "className"]);
+});
+
+
+
+// ── v0.3 fuzzy matching: reorder/insert robustness ──
 test("diffDom: reordering id'd siblings yields position changes, no phantom add/remove", () => {
   // card-1 and card-3 swap positions in the grid
   const item = (id: string, path: string, x: number) =>

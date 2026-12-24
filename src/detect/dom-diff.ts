@@ -23,7 +23,23 @@ export interface DomNode {
     overflowX?: string;
     overflowY?: string;
     textOverflow?: string;
+    /** additional visual properties, present in newer snapshots */
+    transform?: string;
+    filter?: string;
+    backdropFilter?: string;
+    mixBlendMode?: string;
+    textDecorationLine?: string;
+    letterSpacing?: string;
+    lineHeight?: string;
+    whiteSpace?: string;
+    objectFit?: string;
+    objectPosition?: string;
+    zIndex?: string;
+    outline?: string;
+    clipPath?: string;
   };
+  /** semantic attributes captured separately so old baselines remain compatible */
+  a11yAttrs?: Record<string, string>;
   /** content-box metrics, present since v0.10; absent in older snapshots */
   box?: {
     scrollWidth: number;
@@ -44,7 +60,11 @@ export interface DomNode {
 /** Computed styles the structural diff compares. The v0.10 layout-only fields
  *  (display/overflow/…) are deliberately excluded: they are captured for the
  *  invariants checker, not for regression diffing. */
-type DiffedStyleKey = "color" | "backgroundColor" | "fontWeight" | "borderRadius" | "opacity" | "boxShadow" | "border";
+type DiffedStyleKey =
+  | "color" | "backgroundColor" | "fontWeight" | "borderRadius" | "opacity" | "boxShadow" | "border"
+  | "transform" | "filter" | "backdropFilter" | "mixBlendMode" | "textDecorationLine"
+  | "letterSpacing" | "lineHeight" | "whiteSpace" | "objectFit" | "objectPosition"
+  | "zIndex" | "outline" | "clipPath";
 
 export interface RectDelta {
   dx: number;
@@ -111,16 +131,38 @@ function compareNodes(b: DomNode, a: DomNode): { changedFields: string[]; values
   }
   const styleFields: DiffedStyleKey[] = [
     "color", "backgroundColor", "fontWeight", "borderRadius", "opacity", "boxShadow", "border",
+    "transform", "filter", "backdropFilter", "mixBlendMode", "textDecorationLine",
+    "letterSpacing", "lineHeight", "whiteSpace", "objectFit", "objectPosition",
+    "zIndex", "outline", "clipPath",
   ];
   if (b.text !== a.text) {
     changedFields.push("text");
     values.text = { before: b.text, after: a.text };
   }
   for (const f of styleFields) {
-    if (b.style[f] !== a.style[f]) {
+    // Newer computed-style fields are optional. Only compare them when both
+    // snapshots carry the field; this keeps pre-upgrade baselines from
+    // producing a phantom change against a newer capture.
+    const before = b.style[f];
+    const after = a.style[f];
+    if (before !== undefined && after !== undefined && before !== after) {
       changedFields.push(f);
-      values[f] = { before: b.style[f], after: a.style[f] };
+      values[f] = { before, after };
     }
+  }
+  // Element identity changes are meaningful even when the screenshot barely
+  // moves (for example div→button or a state class that only affects focus).
+  if (b.tag !== a.tag) {
+    changedFields.push("tag");
+    values.tag = { before: b.tag, after: a.tag };
+  }
+  if (b.id !== a.id) {
+    changedFields.push("id");
+    values.id = { before: b.id, after: a.id };
+  }
+  if (b.className !== a.className) {
+    changedFields.push("className");
+    values.className = { before: b.className, after: a.className };
   }
   // attribute changes (v0.6): src swaps, link targets, alt text, aria state.
   // Old snapshots lack attrs — treat as empty so they still diff cleanly.
@@ -135,6 +177,21 @@ function compareNodes(b: DomNode, a: DomNode): { changedFields: string[]; values
       const field = `attr:${name}`;
       changedFields.push(field);
       values[field] = { before: bv, after: av, beforePresent, afterPresent };
+    }
+  }
+  // Semantic state is kept out of the historical attrs object. Compare it only
+  // when both sides have the new capture so old snapshots remain usable.
+  if (b.a11yAttrs && a.a11yAttrs) {
+    for (const name of new Set([...Object.keys(b.a11yAttrs), ...Object.keys(a.a11yAttrs)])) {
+      const beforePresent = Object.hasOwn(b.a11yAttrs, name);
+      const afterPresent = Object.hasOwn(a.a11yAttrs, name);
+      const bv = b.a11yAttrs[name] ?? "";
+      const av = a.a11yAttrs[name] ?? "";
+      if (beforePresent !== afterPresent || bv !== av) {
+        const field = `a11y:${name}`;
+        changedFields.push(field);
+        values[field] = { before: bv, after: av, beforePresent, afterPresent };
+      }
     }
   }
   // a11y context: a color change needs the *effective* background even when

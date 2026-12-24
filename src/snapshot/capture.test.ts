@@ -1,10 +1,36 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settlePage } from "./capture.js";
+import { settlePage, snapshotDom } from "./capture.js";
+import { parseSnapshot } from "../detect/dom-diff.js";
 
 // These tests run a real headless Chromium. They verify the *behavior contract*:
 // settlePage must (a) inject the CSS freeze, (b) never hang on a page with a
 // persistent connection or an infinite animation, (c) wait for fonts.
+
+test("snapshotDom: captures new visual styles and semantic accessibility attributes", async () => {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`
+      <style>#control { transform: translateX(8px); outline: 2px solid red; filter: contrast(1.1); }</style>
+      <button id="control" aria-expanded="true" aria-controls="menu" aria-invalid="false">Open</button>
+    `);
+    const nodes = parseSnapshot(await snapshotDom(page));
+    const control = nodes.find((n) => n.id === "control");
+    assert.ok(control);
+    assert.equal(control.style.transform, "matrix(1, 0, 0, 1, 8, 0)");
+    assert.match(control.style.outline ?? "", /solid.*2px|2px.*solid/);
+    assert.equal(control.style.filter, "contrast(1.1)");
+    assert.deepEqual(control.a11yAttrs, {
+      "aria-expanded": "true",
+      "aria-controls": "menu",
+      "aria-invalid": "false",
+    });
+  } finally {
+    await browser.close();
+  }
+});
 
 test("settlePage: completes on a simple page and freezes animations", async () => {
   const { chromium } = await import("playwright");
